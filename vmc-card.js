@@ -1,7 +1,7 @@
 /* VMC Card — heat recovery ventilation (MVHR / VMC) for Home Assistant.
  * Made for Prana recuperators (official Prana integration) but works with any unit: every reading is optional.
  * Styles: futuristic, industrial, sport, retro. */
-const VMC_VERSION = "0.1.2";
+const VMC_VERSION = "0.1.3";
 (()=>{ if(!document.getElementById('hac-font-2')){ const l=document.createElement('link'); l.id='hac-font-2'; l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&family=Righteous&display=swap'; document.head.appendChild(l); } })();
 
 const VMC_T = {
@@ -50,6 +50,7 @@ const VMC_I = {
 const vmcIco = n=>{ n=String(n||'').toLowerCase();
   return /auto/.test(n)?'auto':/night|notte|sleep|silen|quiet/.test(n)?'night':/boost|max|turbo|party/.test(n)?'boost':/winter|invern|frost|gelo|defrost/.test(n)?'winter':/heat|riscald|warm|calor/.test(n)?'heat':/eco|away|assen/.test(n)?'eco':/bound|vent|fan/.test(n)?'fan':'dot'; };
 const vmcEsc = s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const vmcOwn = (o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:null; // config keys -> only real table entries
 const vmcCl = (v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const VMC_BAD = ['unavailable','unknown','','none'];
 
@@ -319,7 +320,7 @@ class VmcCard extends HTMLElement {
   /* ---- view ---- */
   _render(){
     const h=this._h,c=this.c; if(!h||!c) return;
-    const T=VMC_T[c.lang]||VMC_T.it, st=VMC_S[c.style]?c.style:'futuristic', S=VMC_S[st];
+    const T=vmcOwn(VMC_T,c.lang)||VMC_T.it, st=vmcOwn(VMC_S,c.style)?c.style:'futuristic', S=VMC_S[st];
     const dec=c.lang==='en'?'.':',';
     const fx=(v,d)=>v==null?'—':(Math.round(v*Math.pow(10,d))/Math.pow(10,d)).toFixed(d).replace('.',dec);
     const M=this._main(), SF=c.supply_fan?this._fan(c.supply_fan):null, EF=c.extract_fan?this._fan(c.extract_fan):null;
@@ -343,7 +344,7 @@ class VmcCard extends HTMLElement {
     const {pm,pa}=this._pre();
     const sel=c.mode_select?this._s(c.mode_select):null, so=sel&&!VMC_BAD.includes(String(sel.state).toLowerCase())&&Array.isArray(sel.attributes.options)?sel.attributes.options:[];
     const mds=c.modes.map(x=>{ const s=this._s(x.entity), fn=s&&s.attributes.friendly_name||String(x.entity).split('.').pop().replace(/_/g,' ');
-      return {e:x.entity,n:x.name||fn,ic:x.icon||null,on:!!s&&s.state==='on',un:!s||VMC_BAD.includes(String(s.state).toLowerCase()),ro:String(x.entity).startsWith('binary_sensor.')}; });
+      return {e:x.entity,n:x.name||fn,ic:vmcOwn(VMC_I,x.icon)?x.icon:null,on:!!s&&s.state==='on',un:!s||VMC_BAD.includes(String(s.state).toLowerCase()),ro:String(x.entity).startsWith('binary_sensor.')}; });
     { const un=mds.filter(x=>!c.modes.find(y=>y.entity===x.e).name), w=un.map(x=>x.n.split(' ')[0].toLowerCase()); if(un.length>1&&w.every(x=>x===w[0])&&un.every(x=>x.n.split(' ').length>1)) un.forEach(x=>x.n=x.n.slice(w[0].length+1)); }
     const tg=this._targets(), cl=tg.find(f=>f.dom==='climate'), canSp=tg.some(f=>(f.dom==='fan'&&f.pc)||(f.dom==='climate'&&f.fm&&f.fm.length>1));
     const lvF=tg[0]||M; let lv=null, lvn=null;
@@ -371,34 +372,34 @@ class VmcCard extends HTMLElement {
     }
     // temperature labels around the drawing
     const lab=(n,cls,fan)=>{ const t=D.tv[n]; if(!t&&!fan) return '<div class="lb"></div>';
-      return `<div class="lb ${cls}"${t?` data-e="${e(t.e)}" tabindex="0" role="button"`:''}>${t?`<span class="k">${e(T[n])}</span><span class="v">${fx(t.v,1)}${t.v==null?'':'°'}</span>`:''}${fan?`<span class="f">${fan}</span>`:''}</div>`; };
+      return `<div class="lb ${cls}"${t?` data-e="${e(t.e)}" tabindex="0" role="button"`:''}>${t?`<span class="k">${e(T[n])}</span><span class="v">${fx(t.v,1)}${t.v==null?'':'°'}</span>`:''}${fan?`<span class="f">${e(fan)}</span>`:''}</div>`; };
     const fs=D.sf||D.ef?`${T.sfan} ${D.sOn?D.ps+'%':'—'}`:'', fe=D.sf||D.ef?`${T.efan} ${D.eOn?D.pe+'%':'—'}`:'';
     const art=`<div class="art${D.on?' run':''}${D.sOn?' so':''}${D.eOn?' eo':''}" data-e="${e(D.mainId)}" tabindex="0" role="button" aria-label="${e(D.name)}" style="--ds:${dur(D.sOn?D.ps:0)};--de:${dur(D.eOn?D.pe:0)}">
 <div class="lr">${lab('outdoor','l')}${lab('extract','r')}</div>
-<svg class="sv2" viewBox="0 0 360 150" aria-hidden="true">${VMC_DEFS[st]?`<defs>${VMC_DEFS[st]}</defs>`:''}${VMC_ART[st]({qc:D.qc,fr:S.fr})}
+<svg class="sv2" viewBox="0 0 360 150" aria-hidden="true">${VMC_DEFS[st]?`<defs>${VMC_DEFS[st]}</defs>`:''}${VMC_ART[st]({qc:e(D.qc),fr:e(S.fr)})}
 <text class="sd" x="8" y="62">${e(T.ext)}</text><text class="sd" x="352" y="62" text-anchor="end">${e(T.int)}</text></svg>
 <div class="lr">${lab('exhaust','l',fe)}${lab('supply','r',fs)}</div></div>`;
     // tiles
-    const tile=(k,v,u,ent,col)=>(tn++,`<div class="tl"${ent?` data-e="${e(ent)}" tabindex="0" role="button"`:''}${col?` style="--c:${col}"`:''}><span class="k">${k}</span><span class="v">${v}${u?`<small>${u}</small>`:''}</span></div>`);
+    const tile=(k,v,u,ent,col)=>(tn++,`<div class="tl"${ent?` data-e="${e(ent)}" tabindex="0" role="button"`:''}${col?` style="--c:${col}"`:''}><span class="k">${e(k)}</span><span class="v">${e(v)}${u?`<small>${e(u)}</small>`:''}</span></div>`);
     let tl='', tn=0;
     if(D.hu) tl+=tile(T.hum,fx(D.hu.v,0),D.hu.v==null?'':'%',D.hu.e,D.hu.v!=null&&(D.hu.v<30||D.hu.v>65)?S.q[1]:null);
-    D.aq.forEach(x=>{ tl+=tile(x.l,x.v==null?'—':fx(x.v,x.v<10&&x.k!=='co2'?(x.v<1?2:1):0),x.v==null?'':e(x.u),x.e,x.q==null?null:S.q[x.q]); });
-    if(D.pr) tl+=tile(T.pres,fx(D.pr.v,D.pr.v!=null&&D.pr.v<100?1:0),D.pr.v==null?'':e(D.pr.u),D.pr.e);
+    D.aq.forEach(x=>{ tl+=tile(x.l,x.v==null?'—':fx(x.v,x.v<10&&x.k!=='co2'?(x.v<1?2:1):0),x.v==null?'':x.u,x.e,x.q==null?null:S.q[x.q]); });
+    if(D.pr) tl+=tile(T.pres,fx(D.pr.v,D.pr.v!=null&&D.pr.v<100?1:0),D.pr.v==null?'':D.pr.u,D.pr.e);
     if(D.eff!=null) tl+=tile(T.eff,fx(D.eff,0),'%',null,S.q[0]);
     if(D.td!=null) tl+=tile(T.today,fx(D.td,2),'kWh'+(D.pc!=null?' · '+fx(D.pc,2)+' €':''),c.energy);
     // controls
     const A=D.arm, dis=D.tgun||D.un?' dis':'';
     const bt=(a,inner,cls,lbl)=>`<button class="btn${cls||''}${A===a?' arm':''}" data-a="${e(a)}"${lbl?` aria-label="${e(lbl)}"`:''}>${inner}</button>`;
-    const ic=n=>`<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">${VMC_I[n]||VMC_I.dot}</svg>`;
+    const ic=n=>`<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">${vmcOwn(VMC_I,n)||VMC_I.dot}</svg>`;
     let ctl='';
     if(D.hasPw){
-      const pw=bt('pw',`${ic('pw')}<span>${D.on?T.pw_off:T.pw_on}</span>`,(D.on?' act':'')+dis);
+      const pw=bt('pw',`${ic('pw')}<span>${e(D.on?T.pw_off:T.pw_on)}</span>`,(D.on?' act':'')+dis);
       let sp='';
       if(D.canSp){
         const pct=D.on?(D.lvn?D.lv/D.lvn*100:D.cl?null:parseFloat(D.lv)):0, fill=pct==null?(D.on?D.ps:0):pct;
-        const val=D.lv==null?'—':D.lvn?`${D.lv}<small>/${D.lvn}</small>`:e(this._cap(D.lv));
-        const mid=st==='retro'?`<svg class="kn" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="url(#vk)" stroke="#c9ccd1" stroke-width="3"/>${[...Array(11)].map((_,i)=>{ const a=(-135+i*27)*Math.PI/180; return `<path d="M${(32+26*Math.sin(a)).toFixed(1)} ${(32-26*Math.cos(a)).toFixed(1)}L${(32+23*Math.sin(a)).toFixed(1)} ${(32-23*Math.cos(a)).toFixed(1)}" stroke="#f3e9d2" stroke-width="1.5" opacity=".7"/>`; }).join('')}<circle cx="32" cy="32" r="19" fill="#3d2b1f" stroke="#24170f"/><g transform="rotate(${(-135+vmcCl(fill/100)*270).toFixed(1)} 32 32)"><path d="M32 15v11" stroke="#e76f51" stroke-width="4" stroke-linecap="round"/></g><circle cx="27" cy="26" r="5" fill="#fff" opacity=".12"/></svg><div class="spv"><span class="sl2">${T.speed}</span><span class="sv">${val}</span></div>`
-          :`<div class="spv"><span class="sl2">${T.speed}</span><span class="sv">${val}</span><div class="sb"><i style="width:${vmcCl(fill/100)*100}%"></i></div></div>`;
+        const val=D.lv==null?'—':D.lvn?`${e(D.lv)}<small>/${e(D.lvn)}</small>`:e(this._cap(D.lv));
+        const mid=st==='retro'?`<svg class="kn" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="url(#vk)" stroke="#c9ccd1" stroke-width="3"/>${[...Array(11)].map((_,i)=>{ const a=(-135+i*27)*Math.PI/180; return `<path d="M${(32+26*Math.sin(a)).toFixed(1)} ${(32-26*Math.cos(a)).toFixed(1)}L${(32+23*Math.sin(a)).toFixed(1)} ${(32-23*Math.cos(a)).toFixed(1)}" stroke="#f3e9d2" stroke-width="1.5" opacity=".7"/>`; }).join('')}<circle cx="32" cy="32" r="19" fill="#3d2b1f" stroke="#24170f"/><g transform="rotate(${(-135+vmcCl(fill/100)*270).toFixed(1)} 32 32)"><path d="M32 15v11" stroke="#e76f51" stroke-width="4" stroke-linecap="round"/></g><circle cx="27" cy="26" r="5" fill="#fff" opacity=".12"/></svg><div class="spv"><span class="sl2">${e(T.speed)}</span><span class="sv">${val}</span></div>`
+          :`<div class="spv"><span class="sl2">${e(T.speed)}</span><span class="sv">${val}</span><div class="sb"><i style="width:${vmcCl(fill/100)*100}%"></i></div></div>`;
         sp=`<div class="sp">${bt('sp:-','<span>−</span>',' rd'+(dis||(!D.on?' dis':'')),T.speed+' −')}${mid}${bt('sp:+','<span>+</span>',' rd'+dis,T.speed+' +')}</div>`;
       }
       ctl=`<div class="ctl">${pw}${sp}</div>`;
