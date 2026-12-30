@@ -184,6 +184,11 @@ Installazione: Marketplace di Home Assistant (dalla 2026.11) o HACS come reposit
 (categoria Dashboard), oppure a mano come risorsa `/local/vmc-card.js` di tipo *Modulo JavaScript*.
 Tutte le opzioni sono nella tabella *Options* qui sopra.
 
+## Fonts
+
+The card works fully offline: it makes no request to Google Fonts or any other server.
+The Orbitron, Rajdhani and Righteous fonts (latin subset) are embedded in `vmc-card.js`. They are licensed under the SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
+
 ## License
 
-[MIT](LICENSE) © 2026 airox2001
+[MIT](LICENSE) © 2026 airox2001 (code). The embedded fonts: SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
