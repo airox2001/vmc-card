@@ -26,11 +26,13 @@ Four styles: futuristic, industrial, sport and retro.
 - **On / off** and **speed − / +** (levels such as *6/10* when the fan has a percentage step, or the fan modes
   of a climate entity), the **preset modes** of the fans (e.g. Night, Boost; `none` is hidden), the options of a **select**
   and any **mode switches** (Auto, Winter, Heater, …)
-- Every command needs a **double tap** ("Tap again to confirm", 3 s), so a stray touch never changes the unit
+- Every command needs a **double tap** ("Tap again to confirm", 3 s), so a stray touch never changes the unit;
+  if the unit changes state between the two taps, the confirmation is cancelled and nothing is sent
 - Optional **energy today** (kWh and cost) from an energy sensor
 - Tap the drawing, the name, a temperature or a tile for the usual Home Assistant details
 - Unavailable or missing entities show a dash or are hidden, and a failed command is shown on the card:
-  the card never breaks
+  the card never breaks. If the main entity (`entity`, else `supply_fan` / `extract_fan`) does not exist, the card
+  says **Entity not found: `<id>`** and recovers by itself when it appears
 
 ![Minimal, unavailable, climate and phone-width examples](images/states.png)
 
@@ -45,11 +47,10 @@ Four styles: futuristic, industrial, sport and retro.
 
 ## Installation
 
-**Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *VMC Card* and install it.
-If it is not in the catalog yet, use **Add from link** with `https://github.com/airox2001/vmc-card` (type: Dashboard).
+Search for **VMC Card** in HACS / Marketplace and install it:
 
-**HACS (2026.10 and older):** HACS → ⋮ → Custom repositories → `https://github.com/airox2001/vmc-card`,
-category **Dashboard**, then install *VMC Card*.
+- **Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *VMC Card* and install it.
+- **HACS (2026.10 and older):** open HACS, search for *VMC Card* and download it.
 
 **Manual:** copy `vmc-card.js` to `/config/www/`, then in Settings → Dashboards → ⋮ → Resources add
 `/local/vmc-card.js` with type **JavaScript module**. Reload the browser.
@@ -169,7 +170,8 @@ pressure in any unit; energy in Wh, kWh or MWh.
 - **Mode names**: if all the mode switches start with the same word (e.g. *Prana Auto*, *Prana Winter*), the card
   drops it and shows *Auto*, *Winter*. Use `name` on an item to choose your own.
 - **Speed steps**: a fan with a percentage step (e.g. 10 %) shows levels such as *6/10*; otherwise the speed
-  changes by 10 %.
+  changes by 10 %. Speed − / + always start from the real current value: if a running fan reports no percentage,
+  or a climate entity reports a fan mode that is not in its list, the tap is ignored.
 - Works in sections and masonry dashboards, from phone width up.
 
 ## Italiano
@@ -180,8 +182,10 @@ CO₂ / VOC / PM2.5 con il giudizio sulla qualità dell'aria, rendimento del rec
 modalità e consumo di oggi. Ogni comando chiede un **doppio tocco** di conferma.
 Quattro stili: `futuristic`, `industrial`, `sport`, `retro`. Le scritte sono in italiano di default
 (`lang: it`); per l'inglese `lang: en`.
-Installazione: Marketplace di Home Assistant (dalla 2026.11) o HACS come repository personalizzato
-(categoria Dashboard), oppure a mano come risorsa `/local/vmc-card.js` di tipo *Modulo JavaScript*.
+Installazione: cerca **VMC Card** in HACS / Marketplace e installala (Impostazioni → Marketplace da Home Assistant
+2026.11; con HACS, nelle versioni precedenti, apri HACS e cercala), oppure a mano come risorsa `/local/vmc-card.js`
+di tipo *Modulo JavaScript*. Se l'entità principale non esiste la scheda scrive «Entità non trovata: `<id>`»;
+velocità − / + non mandano nulla se manca il valore attuale.
 Tutte le opzioni sono nella tabella *Options* qui sopra.
 
 ## Fonts

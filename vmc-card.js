@@ -1,7 +1,7 @@
 /* VMC Card — heat recovery ventilation (MVHR / VMC) for Home Assistant.
  * Made for Prana recuperators (official Prana integration) but works with any unit: every reading is optional.
  * Styles: futuristic, industrial, sport, retro. */
-const VMC_VERSION = "0.1.4";
+const VMC_VERSION = "0.1.5";
 // Fonts embedded in the file (no network request): Orbitron (variable, 400-900), Rajdhani 500/700 and Righteous 400, latin subset, woff2 as served by Google Fonts.
 // Orbitron: Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), Reserved Font Name "Orbitron".
 // Rajdhani: Copyright (c) 2014, Indian Type Foundry. Righteous: Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Name "Righteous".
@@ -18,11 +18,11 @@ const VMC_T = {
   it:{on:'In funzione',off:'Spenta',un:'Non disponibile',outdoor:'Aria esterna',supply:'Immessa',extract:'Ripresa',exhaust:'Espulsa',
     sfan:'Immissione',efan:'Estrazione',hum:'Umidità',pres:'Pressione',co2:'CO₂',voc:'VOC',pm:'PM2.5',eff:'Recupero',today:'Oggi',
     speed:'Velocità',pw_on:'Accendi',pw_off:'Spegni',sure:'Tocca di nuovo per confermare',q:['Aria ottima','Aria discreta','Aria scarsa','Aria pessima'],
-    qs:['Ottima','Discreta','Scarsa','Pessima'],ext:'Esterno',int:'Interno',modes:'Modalità',err:'Comando non riuscito'},
+    qs:['Ottima','Discreta','Scarsa','Pessima'],ext:'Esterno',int:'Interno',modes:'Modalità',err:'Comando non riuscito',nf:'Entità non trovata'},
   en:{on:'Running',off:'Off',un:'Unavailable',outdoor:'Outdoor air',supply:'Supply',extract:'Extract',exhaust:'Exhaust',
     sfan:'Supply fan',efan:'Extract fan',hum:'Humidity',pres:'Pressure',co2:'CO₂',voc:'VOC',pm:'PM2.5',eff:'Recovery',today:'Today',
     speed:'Speed',pw_on:'Turn on',pw_off:'Turn off',sure:'Tap again to confirm',q:['Excellent air','Fair air','Poor air','Bad air'],
-    qs:['Excellent','Fair','Poor','Bad'],ext:'Outside',int:'Inside',modes:'Modes',err:'Command failed'}
+    qs:['Excellent','Fair','Poor','Bad'],ext:'Outside',int:'Inside',modes:'Modes',err:'Command failed',nf:'Entity not found'}
 };
 const VMC_RIV = (c,i,o)=>['8px 8px','calc(100% - 8px) 8px','8px calc(100% - 8px)','calc(100% - 8px) calc(100% - 8px)'].map(p=>`radial-gradient(circle at ${p},${c} 0 ${i}px,#2a2b2e ${i+.6}px ${o}px,transparent ${o+.5}px)`).join(',');
 const VMC_S = {
@@ -221,7 +221,7 @@ ha-card{padding:18px}
 class VmcCard extends HTMLElement {
   static getStubConfig(h){
     const s=(h&&h.states)||{}, ids=Object.keys(s), f=ids.find(k=>k.startsWith('fan.'))||'fan.vmc';
-    const t=ids.find(k=>k.startsWith('sensor.')&&/outside_temp|esterna|outdoor/.test(k));
+    const t=ids.find(k=>{ const a=(s[k]&&s[k].attributes)||{}; return k.startsWith('sensor.')&&/outside_temp|esterna|outdoor/.test(k)&&(a.device_class==='temperature'||/^°[CF]$|^K$/.test(a.unit_of_measurement||'')); });
     return t?{entity:f,outdoor_temperature:t}:{entity:f};
   }
   setConfig(c){
@@ -231,7 +231,7 @@ class VmcCard extends HTMLElement {
     this.c=Object.assign({style:'futuristic',lang:'it'},c,{modes:m.map(x=>typeof x==='string'?{entity:x}:x).filter(x=>x&&x.entity)});
     if(!this.shadowRoot){ this.attachShadow({mode:'open'});
       this.shadowRoot.addEventListener('click',e=>this._click(e));
-      this.shadowRoot.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.closest&&e.target.closest('[data-e]')){ e.preventDefault(); this._click(e); } });
+      this.shadowRoot.addEventListener('keydown',e=>{ if(e.repeat&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); return; } /* held key never confirms */ if((e.key==='Enter'||e.key===' ')&&e.target.closest&&e.target.closest('[data-e]')){ e.preventDefault(); this._click(e); } });
     }
     this._k=null; if(this._h) this._render();
   }
@@ -269,7 +269,8 @@ class VmcCard extends HTMLElement {
     if(dom==='fan'){
       const on=st==='on', p=on?(a.percentage!=null&&isFinite(a.percentage)?Number(a.percentage):100):0;
       const step=Number(a.percentage_step)>0?Number(a.percentage_step):null, n=step?Math.round(100/step):0;
-      return {id,dom,on,p,a,step,n,pc:a.percentage!=null||(a.supported_features&1)};
+      const pv=a.percentage!=null&&a.percentage!==''&&isFinite(a.percentage)?Number(a.percentage):null; // real percentage, null when missing
+      return {id,dom,on,p,pv,a,step,n,pc:a.percentage!=null||(a.supported_features&1)};
     }
     const v=parseFloat(s.state); if(isFinite(v)) return {id,dom,on:v>0,p:vmcCl(v,0,100),a,ro:1};
     return {id,dom,on:st==='on',p:st==='on'?100:0,a,ro:1};
@@ -288,10 +289,15 @@ class VmcCard extends HTMLElement {
     if(b){ e.stopPropagation(); if(!b.classList.contains('dis')) this._press(b.dataset.a); return; }
     const m=e.target.closest&&e.target.closest('[data-e]'); if(m) this._more(m.dataset.e);
   }
+  /* what a pending confirmation depends on: state@last_changed and speed/mode of every entity the card drives */
+  _snap(){ const c=this.c, ids=[c.entity,c.supply_fan,c.extract_fan,c.mode_select].concat((c.modes||[]).map(x=>x.entity));
+    return JSON.stringify(ids.map(id=>{ const s=this._s(id), a=s&&s.attributes||{}; return s?[s.state,s.last_changed,a.percentage,a.fan_mode,a.preset_mode]:0; })); }
   _press(a){
     clearTimeout(this._at);
-    if(this._arm!==a){ this._arm=a; this._at=setTimeout(()=>{ this._arm=null; this._render(); },3000); this._render(); return; }
+    if(this._arm!==a){ this._arm=a; this._armS=this._snap(); this._at=setTimeout(()=>{ this._arm=null; this._render(); },3000); this._render(); return; }
+    const same=this._armS===this._snap();
     this._arm=null; this._err=null; clearTimeout(this._et); this._render();
+    if(!same) return;                                   // the unit changed since the first tap: send nothing
     try{ this._do(a); }catch(e){ this._fail(e); }
   }
   _fail(e){ console.warn('vmc-card: command failed',e); this._err=(e&&e.message)||String(e||''); clearTimeout(this._et); this._et=setTimeout(()=>{ this._err=null; this._et=null; this._render(); },5500); this._render(); }
@@ -302,8 +308,9 @@ class VmcCard extends HTMLElement {
     if(k==='pw'){ const on=tg.some(f=>f.on); tg.forEach(f=>this._call(f.dom==='climate'?'climate':f.dom==='fan'?'fan':'homeassistant',on?'turn_off':'turn_on',{entity_id:f.id})); }
     else if(k==='sp'){ const d=v==='+'?1:-1, ton=tg.filter(f=>f.on);
       (ton.length?ton:tg).forEach(f=>{
-        if(f.dom==='climate'&&f.fm&&f.fm.length){ const i=vmcCl((f.fi<0?0:f.fi)+d,0,f.fm.length-1); this._call('climate','set_fan_mode',{entity_id:f.id,fan_mode:f.fm[i]}); }
-        else if(f.dom==='fan'){ const st=f.step&&f.n<=20?f.step:10, p=Math.round(vmcCl(Math.round((f.on?f.p:0)/st)*st+d*st,st,100));
+        /* never start from a guessed value: current fan_mode not in the list, or a running fan without a percentage -> no command */
+        if(f.dom==='climate'&&f.fm&&f.fm.length){ if(f.fi<0) return; const i=vmcCl(f.fi+d,0,f.fm.length-1); this._call('climate','set_fan_mode',{entity_id:f.id,fan_mode:f.fm[i]}); }
+        else if(f.dom==='fan'){ if(f.on&&f.pv==null) return; const st=f.step&&f.n<=20?f.step:10, p=Math.round(vmcCl(Math.round((f.on?f.pv:0)/st)*st+d*st,st,100));
           if(!f.on) this._call('fan','turn_on',{entity_id:f.id,percentage:p}); else this._call('fan','set_percentage',{entity_id:f.id,percentage:p}); }
       }); }
     else if(k==='pr'){ this._pre().src.filter(f=>f.pm.includes(v)).forEach(f=>this._call(f.dom,'set_preset_mode',{entity_id:f.id,preset_mode:v})); }
@@ -330,11 +337,16 @@ class VmcCard extends HTMLElement {
   /* ---- view ---- */
   _render(){
     const h=this._h,c=this.c; if(!h||!c) return;
+    if(this._arm&&this._armS!==this._snap()){ this._arm=null; clearTimeout(this._at); } // any change cancels the confirmation
     const T=vmcOwn(VMC_T,c.lang)||VMC_T.it, st=vmcOwn(VMC_S,c.style)?c.style:'futuristic', S=VMC_S[st];
     const dec=c.lang==='en'?'.':',';
     const fx=(v,d)=>v==null?'—':(Math.round(v*Math.pow(10,d))/Math.pow(10,d)).toFixed(d).replace('.',dec);
     const M=this._main(), SF=c.supply_fan?this._fan(c.supply_fan):null, EF=c.extract_fan?this._fan(c.extract_fan):null;
     const mainId=c.entity||c.supply_fan||c.extract_fan, ms=this._s(mainId);
+    if(!ms){ /* main entity not found (typo, renamed): say so inside the card, recover when it appears */
+      const k='nf|'+mainId+'|'+st+'|'+c.lang; if(k===this._k) return; this._k=k; this._arm=null; clearTimeout(this._at);
+      this.shadowRoot.innerHTML=`<style>:host{display:block}</style><ha-card style="display:block;padding:16px;background:${S.bg};color:${S.tx};font-family:${S.t};border:${S.bd};border-radius:${S.r};box-shadow:${S.sh};word-break:break-all">⚠ ${vmcEsc(T.nf)}: ${vmcEsc(mainId)}</ha-card>`;
+      return; }
     const name=c.name||(ms&&ms.attributes&&ms.attributes.friendly_name&&(c.entity?ms.attributes.friendly_name:String(ms.attributes.friendly_name).replace(/\s+(supply|extract|immissione|estrazione)(\s+fan)?$/i,'')))||mainId;
     const fans=[M,SF,EF].filter(Boolean), un=fans.length&&fans.every(f=>f.un) || (!M&&!SF&&!EF);
     const ok=f=>f&&!f.un, on=fans.some(f=>!f.un&&f.on);
